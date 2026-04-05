@@ -1,0 +1,13 @@
+app:
+  name: CurrencyExchangeApp
+  port: :3000
+
+datebase:
+  dsn: 
+  MaxIdleConns: 11
+  MaxOpenCons: 114
+
+redis:
+  addr: 
+  DB: 0
+  Password: ""
