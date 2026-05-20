@@ -5,3 +5,5 @@ build/
 .env
 .vscode/
 "@ | Set-Content .gitignore
+.agents/
+skills-lock.json

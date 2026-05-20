@@ -116,3 +116,24 @@ func Register(c *gin.Context) {
 
 	response.Token(c, token)
 }
+
+func Logout(c *gin.Context) {
+	token := c.GetHeader("Authorization")
+	if token == "" {
+		response.Unauthorized(c, "token required")
+		return
+	}
+
+	ttl, err := utils.TokenRemainingTTL(token)
+	if err != nil {
+		response.Unauthorized(c, "invalid token")
+		return
+	}
+
+	if err := global.RedisDB.Set(c.Request.Context(), utils.TokenBlacklistKey(token), "1", ttl).Err(); err != nil {
+		response.InternalServerError(c, "failed to logout")
+		return
+	}
+
+	response.SuccessRequest(c)
+}

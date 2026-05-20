@@ -27,9 +27,15 @@ export const useAuthStore = defineStore('auth', () => {
     }
   };
 
-  const logout = () => {
-    token.value = null;
-    localStorage.removeItem('token');
+  const logout = async () => {
+    try {
+      if (token.value) {
+        await axios.post('/auth/logout');
+      }
+    } finally {
+      token.value = null;
+      localStorage.removeItem('token');
+    }
   };
 
   return {

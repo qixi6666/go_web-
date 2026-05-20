@@ -42,6 +42,10 @@ func Conflict(c *gin.Context, msg string) {
 	Message(c, http.StatusConflict, msg)
 }
 
+func TooManyRequests(c *gin.Context, msg string) {
+	Message(c, http.StatusTooManyRequests, msg)
+}
+
 func Baddb(c *gin.Context) {
 	Message(c, http.StatusInternalServerError, "database error")
 }

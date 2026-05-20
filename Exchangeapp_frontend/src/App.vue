@@ -55,8 +55,8 @@ const menuItems = [
 
 const activeRouteName = computed(() => route.name?.toString() || 'Home');
 
-const logout = () => {
-  authStore.logout();
+const logout = async () => {
+  await authStore.logout();
   router.push({ name: 'Home' });
 };
 </script>

@@ -22,8 +22,9 @@ func SetupRouter() *gin.Engine {
 
 	auth := r.Group("/api/auth")
 	{
-		auth.POST("/login", controllers.Login)
-		auth.POST("/register", controllers.Register)
+		auth.POST("/login", middlewares.RedisRateLimit(5, time.Minute), controllers.Login)
+		auth.POST("/register", middlewares.RedisRateLimit(3, time.Minute), controllers.Register)
+		auth.POST("/logout", middlewares.Auth(), controllers.Logout)
 	}
 
 	api := r.Group("/api")
@@ -31,11 +32,11 @@ func SetupRouter() *gin.Engine {
 	{
 		api.GET("/articles", controllers.GetArticles)
 		api.GET("/articles/:id", controllers.GetArticle)
-		api.POST("/articles/:id/like", controllers.LikeArticle)
+		api.POST("/articles/:id/like", middlewares.RedisRateLimit(30, time.Minute), controllers.LikeArticle)
 		api.GET("/articles/:id/like", controllers.GetArticleLikes)
 		api.GET("/exchangeRates", controllers.GetExchangeRates)
 		api.POST("/exchangeRates", controllers.CreateExchangeRate)
-		api.POST("/articles", controllers.CreateArticle)
+		api.POST("/articles", middlewares.RedisRateLimit(3, time.Minute), controllers.CreateArticle)
 	}
 
 	return r

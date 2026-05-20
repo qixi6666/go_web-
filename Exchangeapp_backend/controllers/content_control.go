@@ -2,6 +2,7 @@ package controllers
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -14,14 +15,19 @@ import (
 )
 
 const (
-	articles = "articles"
-	id       = "articleID"
+	articlesCacheKey      = "cache:articles:list"
+	exchangeRatesCacheKey = "cache:exchange_rates:list"
+	cacheTTL              = 10 * time.Minute
 )
+
+func articleLikesKey(articleID string) string {
+	return fmt.Sprintf("article:%s:likes", articleID)
+}
 
 func GetArticles(c *gin.Context) {
 	ctx := c.Request.Context()
 	var arts []models.Art
-	if res, err := global.RedisDB.Get(ctx, articles).Result(); err == redis.Nil {
+	if res, err := global.RedisDB.Get(ctx, articlesCacheKey).Result(); err == redis.Nil {
 		if err := global.Db.WithContext(ctx).Find(&arts).Error; err != nil {
 			response.Baddb(c)
 			return
@@ -29,9 +35,11 @@ func GetArticles(c *gin.Context) {
 		artsJSON, err := json.Marshal(arts)
 		if err != nil {
 			response.InternalServerError(c, err.Error())
+			return
 		}
-		if err := global.RedisDB.Set(ctx, articles, artsJSON, 10*time.Minute).Err(); err != nil {
+		if err := global.RedisDB.Set(ctx, articlesCacheKey, artsJSON, cacheTTL).Err(); err != nil {
 			response.InternalServerError(c, err.Error())
+			return
 		}
 		response.JSON(c, http.StatusOK, arts)
 	} else if err != nil {
@@ -57,7 +65,7 @@ func CreateArticle(c *gin.Context) {
 		response.Baddb(c)
 		return
 	}
-	if err := global.RedisDB.Del(ctx, articles).Err(); err != nil {
+	if err := global.RedisDB.Del(ctx, articlesCacheKey).Err(); err != nil {
 		response.Baddb(c)
 		return
 	}
@@ -65,16 +73,20 @@ func CreateArticle(c *gin.Context) {
 }
 func CreateExchangeRate(c *gin.Context) {
 	var rate models.ExchangeRate
+	ctx := c.Request.Context()
 	if err := c.ShouldBindJSON(&rate); err != nil {
 		response.BadRequest(c)
 		return
 	}
 	rate.Date = time.Now()
 	global.Db.AutoMigrate(&models.ExchangeRate{})
-	if err := global.Db.Create(&rate).Error; err != nil {
+	if err := global.Db.WithContext(ctx).Create(&rate).Error; err != nil {
 		response.Baddb(c)
 		return
-
+	}
+	if err := global.RedisDB.Del(ctx, exchangeRatesCacheKey).Err(); err != nil {
+		response.Baddb(c)
+		return
 	}
 	response.JSON(c, http.StatusCreated, rate)
 }
@@ -91,7 +103,7 @@ func GetArticle(c *gin.Context) {
 
 func LikeArticle(c *gin.Context) {
 	id := c.Param("id")
-	key := "aeticle:" + id + ":likes"
+	key := articleLikesKey(id)
 	ctx := c.Request.Context()
 	if err := global.RedisDB.Incr(ctx, key).Err(); err != nil {
 		response.Baddb(c)
@@ -102,7 +114,7 @@ func LikeArticle(c *gin.Context) {
 
 func GetArticleLikes(c *gin.Context) {
 	id := c.Param("id")
-	key := "aeticle:" + id + ":likes"
+	key := articleLikesKey(id)
 	ctx := c.Request.Context()
 	likes, err := global.RedisDB.Get(ctx, key).Result()
 	if err == redis.Nil {
@@ -115,12 +127,31 @@ func GetArticleLikes(c *gin.Context) {
 }
 
 func GetExchangeRates(c *gin.Context) {
+	ctx := c.Request.Context()
 	var rates []models.ExchangeRate
-	if err := global.Db.Find(&rates).Error; err != nil {
+	if res, err := global.RedisDB.Get(ctx, exchangeRatesCacheKey).Result(); err == redis.Nil {
+		if err := global.Db.WithContext(ctx).Find(&rates).Error; err != nil {
+			response.Baddb(c)
+			return
+		}
+		ratesJSON, err := json.Marshal(rates)
+		if err != nil {
+			response.InternalServerError(c, err.Error())
+			return
+		}
+		if err := global.RedisDB.Set(ctx, exchangeRatesCacheKey, ratesJSON, cacheTTL).Err(); err != nil {
+			response.InternalServerError(c, err.Error())
+			return
+		}
+		response.JSON(c, http.StatusOK, rates)
+	} else if err != nil {
 		response.Baddb(c)
 		return
-
+	} else {
+		if err := json.Unmarshal([]byte(res), &rates); err != nil {
+			response.InternalServerError(c, err.Error())
+			return
+		}
+		response.JSON(c, http.StatusOK, rates)
 	}
-	response.JSON(c, http.StatusOK, rates)
-
 }
